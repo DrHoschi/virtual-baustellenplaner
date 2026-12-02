@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 for (const viewport of [{width:1280,height:850},{width:390,height:844}]) {
   test(`Baustellenablauf mit Bericht und Reload ${viewport.width}`, async ({page}) => {
     await page.setViewportSize(viewport);
-    await page.goto('/planner-v2/');
+    await page.goto('/planner-v2/index.html');
     await page.getByRole('button', {name:/Projekt anlegen/}).click();
     await page.getByLabel('Projektname').fill('Praxis <Test>');
     await page.getByLabel('Arbeitsbereich').selectOption('hall-section');
