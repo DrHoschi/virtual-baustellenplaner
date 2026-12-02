@@ -4,7 +4,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 
 export const MAIN_SHA = 'be0061f6cca67c30adee8b476e8ea0265707ab18';
-export const TEST_BRANCH = 'dev/planner-neuaufbau';
+export const TEST_BRANCH = 'feature/planner-baustellenablauf';
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 

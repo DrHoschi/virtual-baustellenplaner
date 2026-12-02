@@ -48,16 +48,17 @@ jobs:
         run: node --test tests/separated-pages.test.mjs
       - name: Prepare exact combined artifact
         env:
-          TEST_SHA: ${{ inputs.commit_sha || 'd68affb043024f544cb104666f6f93d2c0e52866' }}
-          BLOCK_ID: ${{ inputs.block_id || 'Paket-H' }}
-          TEST_BUILD: ${{ inputs.test_build || '6' }}
+          TEST_SHA: ${{ inputs.commit_sha || '3062f646c2296cf50767d9c063c23769ecf3b479' }}
+          BLOCK_ID: ${{ inputs.block_id || 'Baustellenablauf' }}
+          TEST_BUILD: ${{ inputs.test_build || '7' }}
         run: node scripts/prepare-separated-pages.mjs _site "$TEST_SHA" "$BLOCK_ID" "$TEST_BUILD"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
   deploy:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+    # One-shot publication of the explicitly authorized and pinned Testbuild 7.
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/deploy-gate-2-separated-pages' && github.event.head_commit.message == 'Publish authorized Baustellenablauf TESTBUILD 7 source 3062f646') }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
