@@ -93,6 +93,9 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
   workflow.setAttribute("aria-label", "Baustellenablauf");
   workflow.innerHTML = `<button id="workflow-start" class="primary">Baustellenablauf starten</button><button data-step="select">Auswählen</button><button data-step="camera">1 · Kamera setzen</button><button data-step="tray">2 · Trasse zeichnen</button><button data-step="cable">3 · Kabel zuordnen</button><button data-step="measure">4 · Status / Messung</button><button id="workflow-save">5 · Speichern</button><button id="readable-report">6 · Bericht herunterladen</button><p class="muted">Bericht als HTML öffnen und über Drucken auch als PDF sichern. Er enthält den aktuellen Bearbeitungsstand.</p>`;
   root.querySelector(".workarea-head").after(workflow);
+  const workflowLaunch = workflow.querySelector("#workflow-start");
+  workflowLaunch.classList.add("workflow-launch");
+  root.append(workflowLaunch);
   // Wrap existing sidebar sections, keeping their stable IDs and event bindings.
   const sidebar = root.querySelector(".workarea-sidebar");
   const sectionGroups = ["plan", "layers", "objects", "trays", "cables", "measure", "cameras"];
@@ -134,6 +137,8 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
     select.value = choices.some(([value]) => value === activeTool) ? activeTool : "select";
   }
   function applyModeUI() {
+    workflow.hidden = !practical;
+    workflowLaunch.hidden = practical || activeTool !== "select" || Boolean(selectedId || selectedCameraId || selectedTrayId || selectedCableId || selectedWorkAreaId);
     const selecting = ["select", "edit"].includes(activeTool);
     for (const block of sidebar.querySelectorAll("[data-ui-section]")) {
       const group = block.dataset.uiSection;
@@ -619,7 +624,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
     practical = true;
     workflow.append(root.querySelector(".tool-options"));
     root.classList.add("practical-workflow");
-    root.querySelector("#workflow-start").textContent = "Baustellenablauf aktiv";
+    root.querySelector("#workflow-start").hidden = true;
     root.querySelector("#tree-disclosure").open = true;
   }
   root.querySelector("#workflow-start").onclick = () => { startPractical(); setTool("select"); drawLists(); };

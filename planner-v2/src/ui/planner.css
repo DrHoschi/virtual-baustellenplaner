@@ -27,3 +27,7 @@
   .practical-workflow .workarea-properties { grid-row:2; position:relative; }
   .practical-workflow .workarea-sidebar { grid-row:3; }
 }
+.workflow-bar[hidden] { display:none; }
+
+.workflow-launch { position:fixed; bottom:16px; right:16px; z-index:20; box-shadow:0 3px 14px #0003; }
+.workflow-launch[hidden] { display:none; }
