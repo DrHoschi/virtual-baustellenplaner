@@ -138,7 +138,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
   }
   function applyModeUI() {
     workflow.hidden = !practical;
-    workflowLaunch.hidden = practical || activeTool !== "select" || Boolean(selectedId || selectedCameraId || selectedTrayId || selectedCableId || selectedWorkAreaId);
+    workflowLaunch.hidden = practical || activeTool === "pan";
     const selecting = ["select", "edit"].includes(activeTool);
     for (const block of sidebar.querySelectorAll("[data-ui-section]")) {
       const group = block.dataset.uiSection;
