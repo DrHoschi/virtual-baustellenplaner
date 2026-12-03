@@ -1,3 +1,4 @@
+import { buildReadableReport } from "./readable-report.v1.js";
 const SVG = "http://www.w3.org/2000/svg";
 const clone = value => structuredClone(value);
 const number = value => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -50,6 +51,8 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
   let selectedWorkAreaId = project.workspace.activeWorkAreaId;
   let draftTrayPoints = null;
   // UI context is transient: tool changes never rewrite project layer visibility.
+  let practical = false;
+  let pendingCameraId = null;
   let activeTool = "select";
   let activeGroup = "objects";
   let selectedCableId = null;
@@ -85,6 +88,14 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
   <section class="workarea-layout"><aside class="panel workarea-sidebar"><details id="tree-disclosure" open><summary>Objektbaum</summary><div class="tree-content"><h3>Plan</h3><button class="object-row" id="focus-full-plan">Gesamtplan</button><div id="workarea-list"></div><button class="secondary" id="add-workarea">＋ Arbeitsbereich</button><h3 class="objects-title">Ebenen</h3><div id="layer-list"></div><h3 class="objects-title">Objekte</h3><div id="object-list"></div><p class="muted empty-object-hint">Objekte hier antippen, um sie auszuwählen.</p><h3 class="objects-title">Trassen</h3><div id="tray-list"></div><h3 class="objects-title">Kabel</h3><button class="secondary" id="new-cable">＋ Kabel anlegen</button><div id="cable-overview" class="cable-overview" aria-live="polite"></div><div id="cable-list"></div><h3 class="objects-title">Nachweis</h3><div class="acceptance-panel"><select id="acceptance-filter" aria-label="Nachweisfilter"><option value="all">Alle Kabel</option><option value="open">Offen</option><option value="installed">Installiert</option><option value="measured">Gemessen</option><option value="passed">Bestanden</option><option value="failed">Fehler</option></select><button class="secondary" id="acceptance-export">JSON exportieren</button><div id="acceptance-summary" class="acceptance-summary" aria-live="polite"></div><div id="acceptance-list"></div></div><h3 class="objects-title">Kameras</h3><div id="camera-list"></div></div></details></aside>
   <div class="panel workarea-stage"><div class="canvas-wrap" id="canvas-wrap"></div><p class="muted canvas-help">${metricReady ? "Tippe auf die Fläche, um ein Objekt zu setzen. Ziehe Objekte zum Verschieben." : "Lege Flächenmaße fest oder kalibriere zuerst den Grundriss, damit Positionen maßstäblich sind."}</p></div>
   <aside class="panel workarea-properties" id="properties"><details id="properties-disclosure" open><summary>Eigenschaften</summary><div id="properties-content"><p class="muted">Wähle ein Element aus, um seine Eigenschaften zu bearbeiten.</p></div></details></aside></section>`;
+  const workflow = document.createElement("nav");
+  workflow.className = "workflow-bar panel";
+  workflow.setAttribute("aria-label", "Baustellenablauf");
+  workflow.innerHTML = `<button id="workflow-start" class="primary">Baustellenablauf starten</button><button data-step="select">Auswählen</button><button data-step="camera">1 · Kamera setzen</button><button data-step="tray">2 · Trasse zeichnen</button><button data-step="cable">3 · Kabel zuordnen</button><button data-step="measure">4 · Status / Messung</button><button id="workflow-save">5 · Speichern</button><button id="readable-report">6 · Bericht herunterladen</button><p class="muted">Bericht als HTML öffnen und über Drucken auch als PDF sichern. Er enthält den aktuellen Bearbeitungsstand.</p>`;
+  root.querySelector(".workarea-head").after(workflow);
+  const workflowLaunch = workflow.querySelector("#workflow-start");
+  workflowLaunch.classList.add("workflow-launch");
+  root.append(workflowLaunch);
   // Wrap existing sidebar sections, keeping their stable IDs and event bindings.
   const sidebar = root.querySelector(".workarea-sidebar");
   const sectionGroups = ["plan", "layers", "objects", "trays", "cables", "measure", "cameras"];
@@ -126,10 +137,12 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
     select.value = choices.some(([value]) => value === activeTool) ? activeTool : "select";
   }
   function applyModeUI() {
+    workflow.hidden = !practical;
+    workflowLaunch.hidden = practical || activeTool === "pan";
     const selecting = ["select", "edit"].includes(activeTool);
     for (const block of sidebar.querySelectorAll("[data-ui-section]")) {
       const group = block.dataset.uiSection;
-      block.hidden = group === "plan" ? false : activeTool === "pan" || (group === "measure" ? activeTool !== "measure" : group === "layers" ? activeTool === "measure" : !requiredGroups().includes(group));
+      block.hidden = practical ? false : group === "plan" ? false : activeTool === "pan" || (group === "measure" ? activeTool !== "measure" : group === "layers" ? activeTool === "measure" : !requiredGroups().includes(group));
     }
     root.querySelector("#finish-tray").hidden = activeTool !== "tray";
     root.querySelector("#cancel-tool").hidden = activeTool !== "tray";
@@ -138,7 +151,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
     root.querySelector("#workarea-group").disabled = Boolean(draftTrayPoints?.length);
     root.querySelector("#workarea-action").disabled = Boolean(draftTrayPoints?.length);
     syncActionOptions();
-    root.querySelector("#new-cable").hidden = activeTool !== "cable";
+    root.querySelector("#new-cable").hidden = !practical && activeTool !== "cable";
     root.querySelector("#properties").hidden = activeTool === "pan";
     objectLayer.style.pointerEvents = groupEditable("objects") ? "auto" : "none";
     cameraLayer.style.pointerEvents = groupEditable("cameras") ? "auto" : "none";
@@ -249,7 +262,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
     return "OPEN / offen";
   }
   function cableStatusLabel(status) {
-    return ({ planned: "planned", installed: "installed", measured: "measured", passed: "passed", failed: "failed" })[status] || status;
+    return practical ? ({ planned: "Geplant", installed: "Installiert", measured: "Gemessen", passed: "Bestanden", failed: "Fehler" })[status] || status : status;
   }
   function measurementSummary(measurement) {
     if (!measurement) return "Noch keine Messung";
@@ -362,7 +375,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
       const coords = tray.points.map(point => `${point.xMm - minX},${yTop - point.yMm}`).join(" ");
       const group = createSvgElement("g", { class: "electrical-tray", "data-tray-id": tray.id, tabindex: 0, role: "button", "aria-label": tray.name });
       group.append(createSvgElement("polyline", { points: coords, fill: "none", stroke: tray.id === selectedTrayId ? "#f59e0b" : "#d04a3a", "stroke-width": Math.max(100, tray.widthMm), "stroke-linecap": "round", "stroke-linejoin": "round", opacity: ".62" }));
-      if (activeTool === "edit" && tray.id === selectedTrayId && groupEditable("trays")) tray.points.forEach((point, index) => group.append(createSvgElement("circle", { cx: point.xMm - minX, cy: yTop - point.yMm, r: 180, fill: "white", stroke: "#a83226", "stroke-width": 55, "data-tray-point": index, "data-tray-id": tray.id, class: "tray-point" })));
+      if ((activeTool === "edit" || practical) && tray.id === selectedTrayId && groupEditable("trays")) tray.points.forEach((point, index) => group.append(createSvgElement("circle", { cx: point.xMm - minX, cy: yTop - point.yMm, r: 180, fill: "white", stroke: "#a83226", "stroke-width": 55, "data-tray-point": index, "data-tray-id": tray.id, class: "tray-point" })));
       trayLayer.append(group);
     }
     if (draftTrayPoints?.length) {
@@ -422,6 +435,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
     applyModeUI();
   }
   function drawProperties() {
+    if (practical && (selectedId || selectedCameraId || selectedTrayId || selectedCableId)) root.querySelector("#properties-disclosure").open = true;
     const panelContext = root.querySelector("#properties-content");
     if (["place", "camera", "tray"].includes(activeTool)) {
       panelContext.innerHTML = `<h3>${activeTool === "tray" ? "Trasse zeichnen" : activeTool === "camera" ? "Kamera platzieren" : "Objekt platzieren"}</h3><p class="muted">Aktive Ebene: ${esc(project.layers.find(layer => layer.id === activeLayerId)?.name || "Boden")}. ${activeTool === "tray" ? "Neue Trasse: 200 mm Breite. Danach unter Bearbeiten anpassen." : "Nach dem Setzen können die Eigenschaften unter Bearbeiten angepasst werden."}</p>`;
@@ -438,7 +452,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
       panelContext.innerHTML = '<h3>Kabel auswählen</h3><p class="muted">Wähle ein Kabel aus der Liste.</p>';
       return;
     }
-    if (activeTool === "select" && !(selectedWorkAreaId && !selectedId && !selectedCameraId && !selectedTrayId)) {
+    if (!practical && activeTool === "select" && !(selectedWorkAreaId && !selectedId && !selectedCameraId && !selectedTrayId)) {
       const selected = project.objects.find(item => item.id === selectedId) || cameraData.cameras.find(item => item.id === selectedCameraId) || electrical.trays.find(item => item.id === selectedTrayId);
       panelContext.innerHTML = selected ? `<h3>${esc(selected.name || selected.id)}</h3><p class="muted">${selected.points ? `${selected.points.length} Verlaufspunkte` : `X ${number(selected.xMm)} mm · Y ${number(selected.yMm)} mm · Drehung ${number(selected.rotationDeg)}°`}</p><button class="secondary" id="open-edit">Bearbeiten</button>` : '<h3>Auswahl</h3><p class="muted">Wähle ein Element der aktiven Fachgruppe.</p>';
       const editButton = panelContext.querySelector("#open-edit");
@@ -509,37 +523,70 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
       if (input.name === "layerId") target.zMm = next.layers.find(layer => layer.id === input.value)?.elevationMm || 0;
       record(next);
     }));
+    if (practical) {
+      const button = document.createElement("button");
+      button.className = "primary";
+      button.textContent = linkedCable ? "Kabel / Messung öffnen" : "Kabel für diese Kamera anlegen";
+      button.onclick = () => {
+        pendingCameraId = linkedCable ? null : camera.id;
+        selectedCameraId = selectedTrayId = selectedId = selectedWorkAreaId = null;
+        setTool("cable");
+        drawCableProperties(linkedCable || null);
+        root.querySelector("#properties-disclosure").open = true;
+      };
+      panel.append(button);
+    }
     panel.querySelector("#delete-camera").onclick = () => { const next = clone(project); next.modules.camera.cameras = next.modules.camera.cameras.filter(item => item.id !== selectedCameraId); selectedCameraId = null; record(next); };
   }
   function drawCableProperties(cable = null) {
     selectedCableId = cable?.id || null;
     const panel = root.querySelector("#properties-content");
-    if (cable && activeTool === "select") {
+    if (!practical && cable && activeTool === "select") {
       panel.innerHTML = `<h3>${esc(cable.id)} · ${esc(cable.name)}</h3><p class="muted">${esc(cable.source.name)}:${esc(cable.source.port)} → ${esc(cable.target.name)}:${esc(cable.target.port)}</p><button class="secondary" id="open-cable-edit">Kabel zuordnen</button>`;
       panel.querySelector("#open-cable-edit").onclick = () => setTool("cable");
       return;
     }
     if (!cable) {
-      panel.innerHTML = `<h3>Neues Kabel</h3><form id="cable-form"><label>Kabel-ID<input name="id" required></label><label>Bezeichnung<input name="name" required></label><div class="form-row"><label>Quelle<input name="source" required></label><label>Quell-Port<input name="sourcePort" required></label></div><div class="form-row"><label>Ziel<input name="target" required></label><label>Ziel-Port<input name="targetPort" required></label></div><label>Status<select name="status">${CABLE_STATUSES.map(value => `<option value="${value}">${value}</option>`).join("")}</select></label><label>Trasse<select name="trayId"><option value="">Noch nicht zugeordnet</option>${electrical.trays.map(tray => `<option value="${esc(tray.id)}">${esc(tray.name)}</option>`).join("")}</select></label><button class="primary">Kabel speichern</button></form>`;
-      panel.querySelector("#cable-form").onsubmit = event => { event.preventDefault(); const form = new FormData(event.currentTarget), id = String(form.get("id")).trim(); if (electrical.cables.some(item => item.id === id)) { setStatus("Kabel-ID bereits vergeben", "error"); return; } const next = clone(project), item = { id, name: String(form.get("name")).trim(), source: { name: String(form.get("source")).trim(), port: String(form.get("sourcePort")).trim() }, target: { name: String(form.get("target")).trim(), port: String(form.get("targetPort")).trim() }, trayIds: form.get("trayId") ? [String(form.get("trayId"))] : [], status: String(form.get("status")), measurements: [] }; next.modules.electrical.cables.push(item); record(next); drawCableProperties(item); };
+      panel.innerHTML = `<h3>Neues Kabel</h3><form id="cable-form"><label>Kabel-ID<input name="id" required></label><label>Bezeichnung<input name="name" required></label><div class="form-row"><label>Quelle<input name="source" required></label><label>Quell-Port<input name="sourcePort" required></label></div><div class="form-row"><label>Ziel<input name="target" required></label><label>Ziel-Port<input name="targetPort" required></label></div><label>Status<select name="status">${CABLE_STATUSES.map(value => `<option value="${value}">${esc(cableStatusLabel(value))}</option>`).join("")}</select></label><label>Trasse<select name="trayId"><option value="">Noch nicht zugeordnet</option>${electrical.trays.map(tray => `<option value="${esc(tray.id)}">${esc(tray.name)}</option>`).join("")}</select></label><button class="primary">Kabel speichern</button></form>`;
+      const camera = cameraData.cameras.find(item => item.id === pendingCameraId);
+      if (camera) {
+        panel.querySelector('[name="name"]').value = `Netzwerk ${camera.name}`;
+        panel.querySelector('[name="target"]').value = camera.name;
+      }
+      panel.querySelector("#cable-form").onsubmit = event => { event.preventDefault(); const form = new FormData(event.currentTarget), id = String(form.get("id")).trim(); if (electrical.cables.some(item => item.id === id)) { setStatus("Kabel-ID bereits vergeben", "error"); return; } const next = clone(project), item = { id, name: String(form.get("name")).trim(), source: { name: String(form.get("source")).trim(), port: String(form.get("sourcePort")).trim() }, target: { name: String(form.get("target")).trim(), port: String(form.get("targetPort")).trim() }, trayIds: form.get("trayId") ? [String(form.get("trayId"))] : [], status: String(form.get("status")), measurements: [] }; next.modules.electrical.cables.push(item); if (pendingCameraId) { const camera = next.modules.camera.cameras.find(candidate => candidate.id === pendingCameraId); if (camera) camera.cableId = item.id; pendingCameraId = null; } record(next); drawCableProperties(item); };
       return;
     }
     const plannedLength = plannedCableLengthMm(electrical, cable);
     const effectiveStatus = deriveCableStatus(cable);
     const latest = cable.measurements?.at(-1);
     const diagnostics = [!cable.trayIds.length ? "Noch keiner Trasse zugeordnet." : "", plannedLength === null && cable.trayIds.length ? "Trassenlänge nicht verfügbar." : "", ["measured", "passed", "failed"].includes(cable.status) && !cable.measurements.length ? "Status mit Messbezug, aber Messnachweis fehlt." : "", cable.status !== effectiveStatus && latest ? `Wirksamer Status aus letzter Messung: ${cableStatusLabel(effectiveStatus)}.` : ""].filter(Boolean);
-    panel.innerHTML = `<h3>${esc(cable.id)} · ${esc(cable.name)}</h3><p class="muted">${esc(cable.source.name)}:${esc(cable.source.port)} → ${esc(cable.target.name)}:${esc(cable.target.port)}</p><p class="measurement-status" role="status">Wirksamer Kabelstatus: ${esc(cableStatusLabel(effectiveStatus))} · Letzte Messung: ${esc(measurementSummary(latest))}</p><label>Status<select id="cable-status">${CABLE_STATUSES.map(value => `<option value="${value}" ${value === cable.status ? "selected" : ""}>${value}</option>`).join("")}</select></label><label>Zugeordnete Trasse<select id="cable-tray"><option value="" ${!cable.trayIds.length ? "selected" : ""}>Noch nicht zugeordnet</option>${electrical.trays.map(tray => `<option value="${esc(tray.id)}" ${cable.trayIds[0] === tray.id ? "selected" : ""}>${esc(tray.name)}</option>`).join("")}</select></label><p>Geplante Trassenlänge: ${plannedLength === null ? "offen" : `${(plannedLength / 1000).toFixed(2)} m`}</p>${diagnostics.length ? `<p class="electrical-diagnostic" role="status">${diagnostics.map(esc).join(" · ")}</p>` : ""}<h4>Messung hinzufügen</h4><form id="measurement-form"><label>Messgerät<input name="device"></label><label>Messdatum<input name="measuredAt" type="datetime-local" value="${esc(toDateTimeLocal())}"></label><label>Gemessene Länge · m<input name="measuredLengthM" type="number" min="0" step="0.001"></label><label>Ergebnis<select name="result">${MEASUREMENT_RESULTS.map(value => `<option value="${value}">${esc(resultLabel(value))}</option>`).join("")}</select></label><label>Notiz<input name="note"></label><button class="primary">Messung speichern</button></form><h4>Messprotokoll</h4><div id="measurement-list"></div>`;
+    panel.innerHTML = `<h3>${esc(cable.id)} · ${esc(cable.name)}</h3><p class="muted">${esc(cable.source.name)}:${esc(cable.source.port)} → ${esc(cable.target.name)}:${esc(cable.target.port)}</p><p class="measurement-status" role="status">Wirksamer Kabelstatus: ${esc(cableStatusLabel(effectiveStatus))} · Letzte Messung: ${esc(measurementSummary(latest))}</p><label>Status<select id="cable-status">${CABLE_STATUSES.map(value => `<option value="${value}" ${value === cable.status ? "selected" : ""}>${esc(cableStatusLabel(value))}</option>`).join("")}</select></label><label>Zugeordnete Trasse<select id="cable-tray"><option value="" ${!cable.trayIds.length ? "selected" : ""}>Noch nicht zugeordnet</option>${electrical.trays.map(tray => `<option value="${esc(tray.id)}" ${cable.trayIds[0] === tray.id ? "selected" : ""}>${esc(tray.name)}</option>`).join("")}</select></label><p>Geplante Trassenlänge: ${plannedLength === null ? "offen" : `${(plannedLength / 1000).toFixed(2)} m`}</p>${diagnostics.length ? `<p class="electrical-diagnostic" role="status">${diagnostics.map(esc).join(" · ")}</p>` : ""}<h4>Messung hinzufügen</h4><form id="measurement-form"><label>Messgerät<input name="device"></label><label>Messdatum<input name="measuredAt" type="datetime-local" value="${esc(toDateTimeLocal())}"></label><label>Gemessene Länge · m<input name="measuredLengthM" type="number" min="0" step="0.001"></label><label>Ergebnis<select name="result">${MEASUREMENT_RESULTS.map(value => `<option value="${value}" ${value === "open" ? "selected" : ""}>${esc(resultLabel(value))}</option>`).join("")}</select></label><label>Notiz<input name="note"></label><button class="primary">Messung speichern</button></form><h4>Messprotokoll</h4><div id="measurement-list"></div>`;
+    if (practical) {
+      const form = document.createElement("form");
+      form.id = "cable-endpoints-form";
+      form.innerHTML = `<h4>Kabelanschlüsse bearbeiten</h4><label>Bezeichnung<input name="name" required value="${esc(cable.name)}"></label><div class="form-row"><label>Quelle<input name="source" required value="${esc(cable.source.name)}"></label><label>Quell-Port<input name="sourcePort" required value="${esc(cable.source.port)}"></label></div><div class="form-row"><label>Ziel<input name="target" required value="${esc(cable.target.name)}"></label><label>Ziel-Port<input name="targetPort" required value="${esc(cable.target.port)}"></label></div><button class="secondary">Anschlüsse übernehmen</button>`;
+      form.onsubmit = event => {
+        event.preventDefault();
+        const data = new FormData(form);
+        const values = ["name", "source", "sourcePort", "target", "targetPort"].map(key => String(data.get(key) || "").trim());
+        if (values.some(value => !value)) { setStatus("Bezeichnung und Anschlusspunkte bitte vollständig ausfüllen", "error"); return; }
+        const next = clone(project), target = next.modules.electrical.cables.find(item => item.id === cable.id);
+        [target.name, target.source.name, target.source.port, target.target.name, target.target.port] = values;
+        record(next); drawCableProperties(target);
+      };
+      panel.querySelector(".measurement-status").before(form);
+    }
     const list = panel.querySelector("#measurement-list");
     for (const measurement of cable.measurements || []) { const row = document.createElement("p"); row.className = "muted"; row.textContent = measurementSummary(measurement); list.append(row); }
     panel.querySelector("#measurement-form").onsubmit = event => { event.preventDefault(); const form = new FormData(event.currentTarget), next = clone(project), target = next.modules.electrical.cables.find(item => item.id === cable.id); const measuredAtInput = String(form.get("measuredAt") || ""); const measuredLengthRaw = String(form.get("measuredLengthM") || ""); const measuredLengthM = Number(measuredLengthRaw); const measurement = { id: `measurement-${crypto.randomUUID?.() || Date.now()}`, device: String(form.get("device") || "").trim(), measuredAt: measuredAtInput ? new Date(measuredAtInput).toISOString() : new Date().toISOString(), result: normalizeMeasurementResult(form.get("result")) || "open", note: String(form.get("note") || "").trim() }; if (measuredLengthRaw.trim() !== "" && Number.isFinite(measuredLengthM)) measurement.measuredLengthM = measuredLengthM; target.measurements ||= []; target.measurements.push(measurement); target.status = deriveCableStatus(target); record(next); drawCableProperties(target); };
     panel.querySelector("#cable-status").onchange = event => { const next = clone(project), target = next.modules.electrical.cables.find(item => item.id === cable.id); target.status = event.target.value; record(next); drawCableProperties(target); };
     panel.querySelector("#cable-tray").onchange = event => { const next = clone(project), target = next.modules.electrical.cables.find(item => item.id === cable.id); target.trayIds = event.target.value ? [event.target.value] : []; record(next); drawCableProperties(target); };
     // Route assignment and test evidence are separate activities.
-    const measuring = activeTool === "measure";
+    const measuring = practical || activeTool === "measure";
     panel.querySelector("#measurement-form").hidden = !measuring;
     panel.querySelector("#measurement-list").hidden = !measuring;
     panel.querySelectorAll("h4").forEach(heading => heading.hidden = !measuring);
-    for (const id of ["cable-status", "cable-tray"]) panel.querySelector(`#${id}`).closest("label").hidden = measuring;
+    for (const id of ["cable-status", "cable-tray"]) panel.querySelector(`#${id}`).closest("label").hidden = measuring && !practical;
   }
   function setTool(tool) {
     if (tool === "edit" && selectedCableId && !selectedId && !selectedCameraId && !selectedTrayId) tool = "cable";
@@ -554,6 +601,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
     if (tool === "camera") activeGroup = "cameras";
     if (tool === "tray") activeGroup = "trays";
     if (tool === "cable" || tool === "measure") activeGroup = "cables";
+    if (practical && ["select", "edit"].includes(tool)) activeGroup = "all";
     if (activeGroup !== "all") {
       if (activeGroup !== "objects") selectedId = null;
       if (activeGroup !== "cameras") selectedCameraId = null;
@@ -562,6 +610,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
     svg.dataset.tool = tool;
     if (tool === "tray" && !draftTrayPoints) { draftTrayPoints = []; root.querySelector("#finish-tray").disabled = true; }
     applyModeUI(); drawObjects(); drawTrays(); drawCameras(); drawProperties();
+    if (practical) root.querySelector("#properties-disclosure").open = true;
   }
   root.querySelector("#cancel-tool").onclick = () => { draftTrayPoints = null; setTool("select"); };
   root.querySelector("#workarea-group").onchange = event => {
@@ -591,8 +640,25 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
   root.querySelector("#undo").onclick = () => { if (historyIndex > 0) restoreHistory(historyIndex - 1); };
   root.querySelector("#redo").onclick = () => { if (historyIndex < history.length - 1) restoreHistory(historyIndex + 1); };
   root.querySelector("#workarea-save").onclick = persist;
+  function startPractical() {
+    practical = true;
+    workflow.append(root.querySelector(".tool-options"));
+    root.classList.add("practical-workflow");
+    root.querySelector("#workflow-start").hidden = true;
+    root.querySelector("#tree-disclosure").open = true;
+  }
+  root.querySelector("#workflow-start").onclick = () => { startPractical(); setTool("select"); drawLists(); };
+  workflow.querySelectorAll("[data-step]").forEach(button => button.onclick = () => {
+    startPractical(); setTool(button.dataset.step); drawLists();
+  });
+  root.querySelector("#workflow-save").onclick = persist;
+  root.querySelector("#readable-report").onclick = () => {
+    downloadTextFile("baustellenbericht.html", buildReadableReport(project), "text/html;charset=utf-8");
+    setStatus("Bericht heruntergeladen · aktueller Bearbeitungsstand");
+  };
+
   root.querySelector("#finish-tray").onclick = () => { if (!draftTrayPoints || draftTrayPoints.length < 2) { setStatus("Eine Trasse braucht mindestens zwei Punkte", "error"); return; } const next = clone(project); const number = next.modules.electrical.trays.length + 1; const tray = { id: `tray-${crypto.randomUUID?.() || Date.now()}`, name: `Trasse ${number}`, kind: "cable-tray", widthMm: 200, layerId: activeLayerId, points: clone(draftTrayPoints) }; next.modules.electrical.trays.push(tray); selectedTrayId = tray.id; draftTrayPoints = null; root.querySelector("#finish-tray").disabled = true; record(next); setTool("select"); setStatus("Trasse gespeichert", "success"); };
-  root.querySelector("#new-cable").onclick = () => { selectedTrayId = null; selectedId = null; selectedCameraId = null; root.querySelector("#properties-disclosure").open = true; drawCableProperties(); drawCameras(); };
+  root.querySelector("#new-cable").onclick = () => { pendingCameraId = null; selectedTrayId = null; selectedId = null; selectedCameraId = null; root.querySelector("#properties-disclosure").open = true; drawCableProperties(); drawCameras(); };
   root.querySelector("#acceptance-filter").onchange = renderAcceptance;
   root.querySelector("#acceptance-export").onclick = () => {
     const report = buildAcceptanceReport(project);
@@ -612,7 +678,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
       drawWorkAreas(); drawLists(); drawProperties(); event.preventDefault(); return;
     }
     const trayPoint = event.target.closest("[data-tray-point]");
-    if (trayPoint && activeTool === "edit" && groupEditable("trays")) { selectedTrayId = trayPoint.dataset.trayId; selectedCameraId = null; selectedId = null; selectedWorkAreaId = null; drag = { trayId: selectedTrayId, pointIndex: Number(trayPoint.dataset.trayPoint) }; svg.setPointerCapture(event.pointerId); drawLists(); drawCameras(); drawWorkAreas(); drawProperties(); event.preventDefault(); return; }
+    if (trayPoint && (activeTool === "edit" || practical) && groupEditable("trays")) { selectedTrayId = trayPoint.dataset.trayId; selectedCameraId = null; selectedId = null; selectedWorkAreaId = null; drag = { trayId: selectedTrayId, pointIndex: Number(trayPoint.dataset.trayPoint) }; svg.setPointerCapture(event.pointerId); drawLists(); drawCameras(); drawWorkAreas(); drawProperties(); event.preventDefault(); return; }
     const trayTarget = event.target.closest("[data-tray-id]");
     if (trayTarget && groupEditable("trays")) { selectedTrayId = trayTarget.dataset.trayId; selectedCameraId = selectedId = selectedWorkAreaId = null; drawLists(); drawTrays(); drawCameras(); drawWorkAreas(); drawProperties(); event.preventDefault(); return; }
     const cameraTarget = event.target.closest("[data-camera-id]");
