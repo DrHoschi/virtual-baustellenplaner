@@ -23,6 +23,8 @@ for (const viewport of [{width:1280,height:850},{width:390,height:844}]) {
     await expect(page.locator('[data-tray-point]')).toHaveCount(2);
     await page.locator('#camera-list button').click();
     await page.getByRole('button',{name:'Kabel für diese Kamera anlegen'}).click();
+    await expect(page.getByLabel('Ziel',{exact:true})).toHaveValue('BW 4');
+    await expect(page.getByLabel('Bezeichnung',{exact:true})).toHaveValue('Netzwerk BW 4');
     await page.getByLabel('Kabel-ID',{exact:true}).fill('NET-04');
     await page.getByLabel('Bezeichnung',{exact:true}).fill('Netzwerk');
     await page.getByLabel('Quelle',{exact:true}).fill('Switch');
@@ -31,19 +33,24 @@ for (const viewport of [{width:1280,height:850},{width:390,height:844}]) {
     await page.getByLabel('Ziel-Port',{exact:true}).fill('LAN');
     await page.locator('#cable-form select[name=trayId]').selectOption({label:'Trasse 1'});
     await page.getByRole('button',{name:'Kabel speichern',exact:true}).click();
+    await expect(page.locator('#measurement-form select[name=result]')).toHaveValue('open');
     await page.getByLabel('Messgerät',{exact:true}).fill('UT683BT');
     await page.getByLabel('Gemessene Länge · m').fill('31.4');
     await page.locator('#measurement-form select[name=result]').selectOption('pass');
     await page.getByLabel('Notiz',{exact:true}).fill('<script>alert(1)</script>');
     await page.getByRole('button',{name:'Messung speichern',exact:true}).click();
     await expect(page.locator('.measurement-status')).toContainText('Bestanden');
+    await expect(page.locator('#measurement-form select[name=result]')).toHaveValue('open');
+    await page.locator('#cable-endpoints-form input[name=sourcePort]').fill('P08');
+    await page.getByRole('button',{name:'Anschlüsse übernehmen',exact:true}).click();
+    await expect(page.locator('#measurement-list')).toContainText('31.4 m');
     await page.locator('#workflow-save').click();
     await expect(page.locator('#save-status')).toHaveText('Gespeichert');
     const downloadPromise = page.waitForEvent('download');
     await page.locator('#readable-report').click();
     const download = await downloadPromise;
     const html = await readFile(await download.path(),'utf8');
-    expect(html).toContain('NET-04'); expect(html).toContain('31.4 m');
+    expect(html).toContain('P08'); expect(html).toContain('NET-04'); expect(html).toContain('31.4 m');
     expect(html).toContain('Praxis &lt;Test&gt;'); expect(html).not.toContain('<script>');
     await page.reload();
     await page.getByRole("button", {name:"Öffnen",exact:true}).click();
@@ -52,5 +59,6 @@ for (const viewport of [{width:1280,height:850},{width:390,height:844}]) {
     await expect(page.getByLabel('Verknüpftes Kabel')).toHaveValue('NET-04');
     await page.getByRole('button',{name:'Kabel / Messung öffnen'}).click();
     await expect(page.locator('#measurement-list')).toContainText('31.4 m');
+    await expect(page.locator('#cable-endpoints-form input[name=sourcePort]')).toHaveValue('P08');
   });
 }
