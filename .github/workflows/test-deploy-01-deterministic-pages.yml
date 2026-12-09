@@ -48,9 +48,9 @@ jobs:
         run: node --test tests/separated-pages.test.mjs
       - name: Prepare exact combined artifact
         env:
-          TEST_SHA: ${{ inputs.commit_sha || 'ab8d4f93b31680859b4cae07242106aa23b83403' }}
+          TEST_SHA: ${{ inputs.commit_sha || '80fa23dbe391bb8c6a993eb61c4e327650e3bb76' }}
           BLOCK_ID: ${{ inputs.block_id || 'Baustellenablauf' }}
-          TEST_BUILD: ${{ inputs.test_build || '8' }}
+          TEST_BUILD: ${{ inputs.test_build || '9' }}
         run: node scripts/prepare-separated-pages.mjs _site "$TEST_SHA" "$BLOCK_ID" "$TEST_BUILD"
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -58,7 +58,7 @@ jobs:
 
   deploy:
     # One-shot publication of the explicitly authorized and pinned Testbuild 7.
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/deploy-gate-2-separated-pages' && github.event.head_commit.message == 'Publish authorized Baustellenablauf TESTBUILD 8 source ab8d4f93') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/deploy-gate-2-separated-pages' && github.event.head_commit.message == 'Publish authorized Baustellenablauf TESTBUILD 9 source 80fa23db') }}
     needs: build
     runs-on: ubuntu-latest
     permissions:

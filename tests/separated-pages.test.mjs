@@ -5,12 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { prepare, MAIN_SHA } from '../scripts/prepare-separated-pages.mjs';
-const frozen = 'ab8d4f93b31680859b4cae07242106aa23b83403';
+const frozen = '80fa23dbe391bb8c6a993eb61c4e327650e3bb76';
 test('two pinned trees, separate identity, unchanged main and runtime', () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-test-'));
   try {
     const out = path.join(temp,'site');
-    prepare(out, frozen, 'Baustellenablauf', '8');
+    prepare(out, frozen, 'Baustellenablauf', '9');
     const main = JSON.parse(fs.readFileSync(path.join(out,'build-info.json')));
     const dev = JSON.parse(fs.readFileSync(path.join(out,'planner-v2/build-info.json')));
     assert.equal(main.sha, MAIN_SHA);
