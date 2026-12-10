@@ -1,3 +1,4 @@
+import { buildCableCsv } from "./cable-csv.v1.js";
 import { buildReadableReport } from "./readable-report.v1.js";
 const SVG = "http://www.w3.org/2000/svg";
 const clone = value => structuredClone(value);
@@ -85,7 +86,7 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
 
   root.innerHTML = `<section class="workarea-head"><div><p class="eyebrow">2D-WORKAREA</p><h2>${esc(project.name)}</h2><p class="muted">${esc(project.siteArea.kind === "whole-hall" ? "Ganze Halle" : project.siteArea.kind === "hall-section" ? "Hallenteil" : project.siteArea.kind === "free-area" ? "Freie Fläche" : "Arbeitsfläche")}${metricReady ? " · Maßangaben in mm" : " · noch ohne bestätigten Maßstab"}</p></div><button class="secondary" id="workarea-save">Speichern</button></section>
   <div class="workarea-tools"><div class="mode-context" aria-label="Werkzeugauswahl"><label>Fachgruppe<select id="workarea-group"><option value="all">Alle Elemente</option><option value="objects">Objekte</option><option value="cameras">Kameras</option><option value="trays">Trassen</option><option value="cables">Kabel</option></select></label><label>Tätigkeit<select id="workarea-action" aria-label="Tätigkeit"></select></label><div class="tool-options" aria-live="polite"><button class="secondary" id="finish-tray" hidden disabled>Trasse abschließen</button><button class="secondary" id="cancel-tool" hidden>Abbrechen</button></div></div><div class="tool-group view-controls" aria-label="Ansicht und Verlauf"><button class="secondary" id="zoom-out" aria-label="Ansicht verkleinern">−</button><button class="secondary" id="zoom-in" aria-label="Ansicht vergrößern">＋</button><button class="secondary" id="zoom-fit">Einpassen</button><button class="secondary" id="undo" disabled>↶ Rückgängig</button><button class="secondary" id="redo" disabled>↷ Wiederholen</button><button class="secondary" id="add-layer">＋ Ebene</button></div><span class="scale-readout">${metricReady ? `Fläche ${Math.round(areaWidth)} × ${Math.round(areaHeight)} mm` : "Maßstab noch offen"}</span></div>
-  <section class="workarea-layout"><aside class="panel workarea-sidebar"><details id="tree-disclosure" open><summary>Objektbaum</summary><div class="tree-content"><h3>Plan</h3><button class="object-row" id="focus-full-plan">Gesamtplan</button><div id="workarea-list"></div><button class="secondary" id="add-workarea">＋ Arbeitsbereich</button><h3 class="objects-title">Ebenen</h3><div id="layer-list"></div><h3 class="objects-title">Objekte</h3><div id="object-list"></div><p class="muted empty-object-hint">Objekte hier antippen, um sie auszuwählen.</p><h3 class="objects-title">Trassen</h3><div id="tray-list"></div><h3 class="objects-title">Kabel</h3><button class="secondary" id="new-cable">＋ Kabel anlegen</button><div id="cable-overview" class="cable-overview" aria-live="polite"></div><div id="cable-filters" hidden><label>Kabel suchen<input id="cable-search" type="search" placeholder="ID, Bezeichnung, Anschluss, Kamera"></label><label>Kabelstatus filtern<select id="cable-filter"><option value="all">Alle Kabel</option><option value="unmeasured">Ohne Messung</option><option value="planned">Geplant</option><option value="installed">Installiert</option><option value="measured">Gemessen / unbewertet</option><option value="passed">Bestanden</option><option value="failed">Fehler</option></select></label><p id="cable-filter-count" role="status"></p></div><div id="cable-list"></div><h3 class="objects-title">Nachweis</h3><div class="acceptance-panel"><select id="acceptance-filter" aria-label="Nachweisfilter"><option value="all">Alle Kabel</option><option value="open">Offen</option><option value="installed">Installiert</option><option value="measured">Gemessen</option><option value="passed">Bestanden</option><option value="failed">Fehler</option></select><button class="secondary" id="acceptance-export">JSON exportieren</button><div id="acceptance-summary" class="acceptance-summary" aria-live="polite"></div><div id="acceptance-list"></div></div><h3 class="objects-title">Kameras</h3><div id="camera-list"></div></div></details></aside>
+  <section class="workarea-layout"><aside class="panel workarea-sidebar"><details id="tree-disclosure" open><summary>Objektbaum</summary><div class="tree-content"><h3>Plan</h3><button class="object-row" id="focus-full-plan">Gesamtplan</button><div id="workarea-list"></div><button class="secondary" id="add-workarea">＋ Arbeitsbereich</button><h3 class="objects-title">Ebenen</h3><div id="layer-list"></div><h3 class="objects-title">Objekte</h3><div id="object-list"></div><p class="muted empty-object-hint">Objekte hier antippen, um sie auszuwählen.</p><h3 class="objects-title">Trassen</h3><div id="tray-list"></div><h3 class="objects-title">Kabel</h3><button class="secondary" id="new-cable">＋ Kabel anlegen</button><div id="cable-overview" class="cable-overview" aria-live="polite"></div><div id="cable-filters" hidden><label>Kabel suchen<input id="cable-search" type="search" placeholder="ID, Bezeichnung, Anschluss, Kamera"></label><label>Kabelstatus filtern<select id="cable-filter"><option value="all">Alle Kabel</option><option value="unmeasured">Ohne Messung</option><option value="planned">Geplant</option><option value="installed">Installiert</option><option value="measured">Gemessen / unbewertet</option><option value="passed">Bestanden</option><option value="failed">Fehler</option></select></label><p id="cable-filter-count" role="status"></p><button id="cable-csv-export" class="secondary" disabled>Gefilterte Kabel als CSV</button><p class="muted">Exportiert die angezeigten Kabel mit ihrer jeweils letzten Messung.</p></div><div id="cable-list"></div><h3 class="objects-title">Nachweis</h3><div class="acceptance-panel"><select id="acceptance-filter" aria-label="Nachweisfilter"><option value="all">Alle Kabel</option><option value="open">Offen</option><option value="installed">Installiert</option><option value="measured">Gemessen</option><option value="passed">Bestanden</option><option value="failed">Fehler</option></select><button class="secondary" id="acceptance-export">JSON exportieren</button><div id="acceptance-summary" class="acceptance-summary" aria-live="polite"></div><div id="acceptance-list"></div></div><h3 class="objects-title">Kameras</h3><div id="camera-list"></div></div></details></aside>
   <div class="panel workarea-stage"><div class="canvas-wrap" id="canvas-wrap"></div><p class="muted canvas-help">${metricReady ? "Tippe auf die Fläche, um ein Objekt zu setzen. Ziehe Objekte zum Verschieben." : "Lege Flächenmaße fest oder kalibriere zuerst den Grundriss, damit Positionen maßstäblich sind."}</p></div>
   <aside class="panel workarea-properties" id="properties"><details id="properties-disclosure" open><summary>Eigenschaften</summary><div id="properties-content"><p class="muted">Wähle ein Element aus, um seine Eigenschaften zu bearbeiten.</p></div></details></aside></section>`;
   const workflow = document.createElement("nav");
@@ -385,6 +386,17 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
       draftTrayPoints.forEach(point => trayLayer.append(createSvgElement("circle", { cx: point.xMm - minX, cy: yTop - point.yMm, r: 180, fill: "white", stroke: "#a83226", "stroke-width": 55, "pointer-events": "none" })));
     }
   }
+  function visibleCableSelection() {
+    const query = root.querySelector("#cable-search").value.trim().toLocaleLowerCase("de");
+    const filter = root.querySelector("#cable-filter").value;
+    return electrical.cables.filter(cable => {
+      if (!practical) return true;
+      const cameras = cameraData.cameras.filter(camera => camera.cableId === cable.id).map(camera => camera.name).join(" ");
+      const text = [cable.id, cable.name, cable.source.name, cable.source.port, cable.target.name, cable.target.port, cameras].join(" ").toLocaleLowerCase("de");
+      const matchesStatus = filter === "all" || (filter === "unmeasured" ? !cable.measurements?.length : deriveCableStatus(cable) === filter);
+      return matchesStatus && (!query || text.includes(query));
+    });
+  }
   function drawLists() {
     applyModeUI();
     const fullPlan = root.querySelector("#focus-full-plan");
@@ -423,15 +435,8 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
     const overview = root.querySelector("#cable-overview"); const summary = cableStatusSummary(electrical.cables);
     overview.textContent = `Offen ${summary.open} · gemessen ${summary.measured} · bestanden ${summary.passed} · Fehler ${summary.failed}`;
     const cableList = root.querySelector("#cable-list"); cableList.replaceChildren();
-    const query = root.querySelector("#cable-search").value.trim().toLocaleLowerCase("de");
-    const filter = root.querySelector("#cable-filter").value;
-    const visibleCables = electrical.cables.filter(cable => {
-      if (!practical) return true;
-      const cameras = cameraData.cameras.filter(camera => camera.cableId === cable.id).map(camera => camera.name).join(" ");
-      const text = [cable.id, cable.name, cable.source.name, cable.source.port, cable.target.name, cable.target.port, cameras].join(" ").toLocaleLowerCase("de");
-      const matchesStatus = filter === "all" || (filter === "unmeasured" ? !cable.measurements?.length : deriveCableStatus(cable) === filter);
-      return matchesStatus && (!query || text.includes(query));
-    });
+    const visibleCables = visibleCableSelection();
+    root.querySelector("#cable-csv-export").disabled = !visibleCables.length;
     root.querySelector("#cable-filter-count").textContent = `${visibleCables.length} von ${electrical.cables.length} Kabeln`;
     if (practical && !visibleCables.length) { const empty = document.createElement("p"); empty.className = "muted"; empty.textContent = electrical.cables.length ? "Keine passenden Kabel. Suche oder Filter ändern." : "Noch keine Kabel angelegt."; cableList.append(empty); }
     for (const cable of visibleCables) { const button = document.createElement("button"); button.className = "object-row"; const length = plannedCableLengthMm(electrical, cable); const latest = cable.measurements?.at(-1); button.textContent = `${cable.id} · ${cableStatusLabel(deriveCableStatus(cable))}${length === null ? "" : ` · ${(length / 1000).toFixed(2)} m`}`; button.title = `${cable.source.name}:${cable.source.port} → ${cable.target.name}:${cable.target.port}${latest ? ` · ${measurementSummary(latest)}` : ""}`; button.onclick = () => { selectedTrayId = null; selectedId = null; selectedCameraId = null; selectedWorkAreaId = null; drawWorkAreas(); drawCableProperties(cable); drawCameras(); }; cableList.append(button); }
@@ -686,6 +691,12 @@ export function renderWorkarea(root, sourceProject, asset, { onSave, setStatus =
   root.querySelector("#new-cable").onclick = () => { pendingCameraId = null; selectedTrayId = null; selectedId = null; selectedCameraId = null; root.querySelector("#properties-disclosure").open = true; drawCableProperties(); drawCameras(); };
   root.querySelector("#cable-search").oninput = drawLists;
   root.querySelector("#cable-filter").onchange = drawLists;
+  root.querySelector("#cable-csv-export").onclick = () => {
+    const ids = visibleCableSelection().map(cable => cable.id);
+    if (!ids.length) return;
+    downloadTextFile("kabel-gefiltert.csv", buildCableCsv(project, ids), "text/csv;charset=utf-8");
+    setStatus(`CSV exportiert · ${ids.length} Kabel · aktueller Bearbeitungsstand`);
+  };
   root.querySelector("#acceptance-filter").onchange = renderAcceptance;
   root.querySelector("#acceptance-export").onclick = () => {
     const report = buildAcceptanceReport(project);

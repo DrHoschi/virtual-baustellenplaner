@@ -46,9 +46,15 @@ for (const viewport of [{width:1280,height:850},{width:390,height:844}]) {
     await expect(page.locator('#measurement-list')).toContainText('31.4 m');
     await page.locator('#cable-search').fill('p08');
     await expect(page.locator('#cable-list button')).toHaveCount(1);
+    const csvDownload = page.waitForEvent('download');
+    await page.locator('#cable-csv-export').click();
+    const csv = await readFile(await (await csvDownload).path(), 'utf8');
+    expect(csv).toContain('"NET-04"'); expect(csv).toContain('"P08"'); expect(csv).toContain('"31,4"');
+    expect(csv).toContain('Geplante Trassenlänge (m)'); expect(csv).toContain('Gemessene Länge (m)');
     await page.locator('#cable-filter').selectOption('unmeasured');
     await expect(page.locator('#cable-list button')).toHaveCount(0);
     await expect(page.locator('#cable-list')).toContainText('Keine passenden Kabel');
+    await expect(page.locator('#cable-csv-export')).toBeDisabled();
     await page.locator('#cable-filter').selectOption('passed');
     await expect(page.locator('#cable-list button')).toHaveCount(1);
     await page.locator('#cable-search').fill('unbekannt');
@@ -77,3 +83,16 @@ for (const viewport of [{width:1280,height:850},{width:390,height:844}]) {
     await expect(page.locator('#cable-endpoints-form input[name=sourcePort]')).toHaveValue('P08');
   });
 }
+
+test('CSV übernimmt nur die Auswahl und behandelt Sonderzeichen und offene Längen', async () => {
+  const { buildCableCsv } = await import('../planner-v2/src/ui/cable-csv.v1.js');
+  const cable = id => ({id, name:'=1+1', source:{name:'Schrank; "A"',port:'1'},target:{name:'Kamera',port:'LAN'},status:'planned',trayIds:[],measurements:[]});
+  const project = {name:'Prüfung', modules:{electrical:{version:1,trays:[],cables:[cable('C1'),cable('C2')]},camera:{cameras:[]}}};
+  const before = JSON.stringify(project), csv = buildCableCsv(project,['C2']);
+  expect(csv.startsWith('\uFEFF')).toBeTruthy();
+  expect(csv).toContain('"C2"'); expect(csv).not.toContain('"C1"');
+  expect(csv).toContain('"\'=1+1"'); expect(csv).toContain('"Schrank; ""A"""');
+  expect(csv).toContain('"Keine Messung"');
+  expect(JSON.stringify(project)).toBe(before);
+  expect(buildCableCsv(project,[])).not.toContain('"C2"');
+});
